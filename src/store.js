@@ -6,12 +6,12 @@
 const fs = require("fs");
 const path = require("path");
 
-const catalogData = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "..", "data", "catalog.json"), "utf-8")
-);
+const DEMO_CATALOG_PATH = path.join(__dirname, "..", "data", "catalog.json");
+const loadDemoCatalog = () => JSON.parse(fs.readFileSync(DEMO_CATALOG_PATH, "utf-8"));
 
 const db = {
-  catalog: catalogData,
+  catalog: loadDemoCatalog(),
+  catalogIsDemo: true,
   quotes: new Map(),
   checkoutIntents: new Map(),
   orders: new Map(),
@@ -25,7 +25,8 @@ const db = {
 // A merchant-configured, human-editable policy. Any change bumps the
 // version; every quote/decision records which version it was evaluated
 // against so decisions stay explainable after the fact.
-db.policyVersion = "policy_17";
+let policyCounter = 17;
+db.policyVersion = `policy_${policyCounter}`;
 db.policy = {
   allowed_action: "CREATE_ORDER",
   currency: "INR",
@@ -40,4 +41,32 @@ db.policy = {
   paused: false, // emergency kill switch
 };
 
-module.exports = { db };
+/** Every policy edit — including the auto-update after a catalog swap — gets a fresh version string. */
+function bumpPolicyVersion() {
+  policyCounter += 1;
+  db.policyVersion = `policy_${policyCounter}`;
+  return db.policyVersion;
+}
+
+/**
+ * Replace the live catalog with a merchant-supplied one (already validated
+ * by src/catalog-admin.js). Stock reservations are reset since they're
+ * counted against the old catalog's SKUs. Approved offers reset to "all of
+ * the new catalog's promotions" — the merchant just defined them, so they're
+ * trusted by default; policy.js still enforces the discount-percent cap.
+ */
+function replaceCatalog(newCatalog) {
+  db.catalog = newCatalog;
+  db.catalogIsDemo = false;
+  db.reservations.clear();
+  db.policy.approved_promotions = newCatalog.promotions.map((p) => p.id);
+  bumpPolicyVersion();
+}
+
+/** Revert to the bundled demo catalog, re-read fresh from disk. */
+function resetCatalogToDemo() {
+  replaceCatalog(loadDemoCatalog());
+  db.catalogIsDemo = true;
+}
+
+module.exports = { db, bumpPolicyVersion, replaceCatalog, resetCatalogToDemo };

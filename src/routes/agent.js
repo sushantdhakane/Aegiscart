@@ -40,6 +40,8 @@ router.get("/catalog", (req, res) => {
   res.json({
     catalog_version: db.catalog.catalog_version,
     merchant: db.catalog.merchant,
+    is_demo: db.catalogIsDemo,
+    promotions: db.catalog.promotions,
     count: results.length,
     skus: results,
   });

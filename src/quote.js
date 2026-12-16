@@ -34,6 +34,40 @@ function searchCatalog({ query = "", budgetPaise = null, category = null } = {})
     .map((s) => ({ ...s, available_stock: availableStock(s) }));
 }
 
+/** Crude plural folding ("almonds" -> "almond", "boxes" -> "box") applied to both sides of a comparison. */
+function stem(w) {
+  return w.replace(/ies$/, "y").replace(/(es|s)$/, "");
+}
+
+/** A search token matches a word if they are the same word (ignoring plurals), or the token is a 4+ letter prefix of it ("gift" ~ "gifting"). */
+function wordMatches(token, word) {
+  return stem(token) === stem(word) || (token.length >= 4 && word.startsWith(token));
+}
+
+/**
+ * Catalog-agnostic search: scores every in-stock SKU by how many of the given
+ * tokens match a WORD in its title, tags, or category, and returns matches
+ * ranked best-first. Matching is word-level (so "car" does not match "card"),
+ * and works against any catalog — the demo one or a merchant-uploaded one —
+ * since it has no hardcoded product names or categories.
+ */
+function searchCatalogByTokens(tokens, { budgetPaise = null } = {}) {
+  const base = searchCatalog({ budgetPaise });
+  if (!tokens || tokens.length === 0) return base;
+  return base
+    .map((s) => {
+      const words = `${s.title} ${s.tags.join(" ")} ${s.category}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const score = tokens.reduce((n, t) => n + (words.some((w) => wordMatches(t, w)) ? 1 : 0), 0);
+      return { sku: s, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    // Keep only the best-matching tier: "roasted almonds" should not also offer
+    // "Roasted Chana" just because both contain the word "roasted".
+    .filter((x, _i, all) => x.score === all[0].score)
+    .map((x) => x.sku);
+}
+
 /** Pure price estimate (no quote stored, no stock touched). Mirrors createQuote's math exactly. */
 function estimateTotal(lines, promoIds = []) {
   let subtotal = 0;
@@ -189,6 +223,8 @@ module.exports = {
   findSku,
   availableStock,
   searchCatalog,
+  searchCatalogByTokens,
+  wordMatches,
   suggestPromotions,
   estimateTotal,
   createQuote,

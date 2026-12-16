@@ -1,6 +1,6 @@
 # AegisCart — Bounded Agentic Checkout for Razorpay
 
-*"We do not give an AI agent a wallet. We give it a
+**Track 01: AI Growth & Agentic Commerce.** *"We do not give an AI agent a wallet. We give it a
 narrowly scoped, expiring, explainable authority to prepare a purchase — and a deterministic
 payment system validates every commitment."*
 
@@ -109,7 +109,7 @@ The demo has no auth on this route; production would put it behind merchant RBAC
 
 ## Tests
 
-`npm test` boots its own server in mock mode and checks 60 properties: the demo scenarios, the LLM path against a fake OpenRouter that returns bad picks, invented numbers and 429s, closing/resuming/cancelling checkout, late and repeated payment events, order expiry, the agent's budget, offer and self-repair behaviour, that it can never create an order,
+`npm test` boots its own server in mock mode and checks 89 properties: the demo scenarios, the LLM path against a fake OpenRouter that returns bad picks, invented numbers and 429s, closing/resuming/cancelling checkout, late and repeated payment events, order expiry, the agent's budget, offer and self-repair behaviour, that it can never create an order, policy editing and its validation, catalog upload/reset, and agent behaviour on an uploaded catalog,
 forged webhook and checkout signatures rejected, browser callback alone never captures, double-confirm
 rejected, unknown SKUs rejected, kill switch, and audit hash-chain integrity.
 
@@ -176,6 +176,62 @@ specs/access don't yet support them for a hackathon-scope build:
   storage of card/UPI credentials are all explicitly excluded — the buyer's "Approve & Pay" click
   is the only thing that authorizes spend.
 
+## Frontend
+
+Three tabs: **Agent** (give it a goal, watch it work, approve and pay), **Policy** (the live merchant
+limits, pulled from `/v1/admin/policy` — not hardcoded), and **Ledger** (the full audit trail with a
+text filter and a link-integrity badge). A right-hand sidebar shows system status (payments mode,
+agent brain, catalog version, checkout access) and the five most recent events, both sourced from the
+same two endpoints — nothing on the page is invented or hardcoded.
+
+The visual design borrows the layout language of a Google Stitch concept the project owner generated
+(top nav + icon rail + stat cards + status sidebar, in a light canvas with a cyan→violet→magenta accent
+system, Space Grotesk for headings, Geist for body and data). The content was rewritten from scratch:
+the Stitch concept invented a fictional security stack (Intel SGX enclaves, Halo2 ZK-SNARK proofs,
+Merkle-root attestation, biometric WebAuthn sign-off, an ONDC network integration, multi-vendor
+voucher arbitration). None of that exists in this codebase, so none of it appears on the page — every
+number and status shown is read live from the real policy engine, audit ledger, and Razorpay
+integration described above.
+
+## Editing the policy
+
+On the **Policy** tab, **Edit limits** lets the merchant change the order ceiling, quantity per item,
+human-approval threshold, maximum discount, quote expiry and which offers the agent may add. Every field is
+re-validated on the server (`POST /v1/admin/policy`): whole numbers only, bounded ranges (for example an order
+ceiling between ₹1 and ₹10,00,000), and approved offers must exist in the current catalog. A rejected edit
+changes nothing and the response lists each problem.
+
+A saved edit creates a new policy version (`policy_18`, …) that is stamped on every later decision, and is written
+to the audit ledger as `merchant.policy_updated` with each changed field shown before and after. It applies to
+the next checkout, and a cart already waiting for approval is re-checked against the new limits when the buyer
+clicks Approve and Pay. The kill switch is deliberately not part of this form: it has its own button and endpoint,
+and cannot be flipped through a policy edit.
+
+## Bring your own catalog
+
+The **Catalog** tab lets the merchant replace the demo catalog with their own: upload a `.json` or `.csv` file,
+or paste JSON. A CSV (header row with `title`, `price` in ₹ and `stock`; optional `id`, `category`, `tags`)
+is converted to JSON in the editor so it can be checked before saving. Nothing is applied until **Save catalog**,
+and a catalog with any problem is rejected as a whole, with each problem listed (missing names, non-positive
+prices, duplicate ids, offers that point at a product that does not exist, more than 500 products, and so on).
+Missing tax and delivery settings default to none and free.
+
+What happens when a catalog is saved: stock holds from the old catalog are cleared, the new catalog's own
+offers become the approved list (the merchant just defined them; the discount cap still applies), the policy
+version advances, any cart already prepared against the old catalog is dropped, and `merchant.catalog_replaced`
+is written to the ledger. **Use the demo catalog** (two clicks, since an uploaded catalog is discarded) restores
+the bundled one, which is never overwritten on disk. Download the current catalog first to keep a copy.
+
+The agent works against whatever catalog is loaded. Neither the rules nor the model prompt hardcode product names:
+search matches the buyer's words against whole words in each product's title, tags and category (so "car" does not
+match "card", and plurals fold together), and keeps only the best-matching tier. The example buttons are written
+by hand for the demo catalog and generated from the products for an uploaded one.
+
+**Limits to know about:** the admin endpoints (`/v1/admin/*`) have no login, so on a public deployment anyone with
+the URL can edit limits or replace the catalog; add authentication before real use. State is in memory, so an
+uploaded catalog and edited limits revert to the demo defaults when the server restarts. Search is keyword-based
+with no synonyms: "bread" finds a product only if that word appears in its title, tags or category.
+
 ## Project layout
 
 ```
@@ -191,7 +247,8 @@ src/agent-brain.js            Understanding and product choice: LLM proposes, co
 src/llm.js                    OpenRouter client (retry, 429 cooldown, JSON extraction)
 src/checkout-intents.js       The policy-gated checkout intent (shared by the API and the agent)
 src/routes/agent.js           Commerce API (catalog, run, quotes, checkout-intents, orders)
-src/routes/admin.js           Policy view and the merchant kill switch
+src/routes/admin.js           Policy view and edit, kill switch, catalog upload and reset
+src/catalog-admin.js          Strict validator for a merchant-supplied catalog
 src/routes/webhooks.js        Raw-body signature verification + payment state machine
 src/routes/mock.js            Mock-mode payment simulator (exercises the real webhook code path)
 src/routes/audit.js           Read endpoint for the live audit dashboard

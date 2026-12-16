@@ -18,7 +18,7 @@
 const crypto = require("crypto");
 const { db } = require("./store");
 const audit = require("./audit");
-const { searchCatalog, suggestPromotions, createQuote, estimateTotal } = require("./quote");
+const { searchCatalogByTokens, wordMatches, suggestPromotions, createQuote, estimateTotal } = require("./quote");
 const { createCheckoutIntent, sweepExpiredIntents } = require("./checkout-intents");
 const { parseGoal, understandGoal, chooseProduct } = require("./agent-brain");
 const llm = require("./llm");
@@ -69,8 +69,7 @@ async function runAgent({ goal, allowOffers = true }) {
   brain.understand = understanding.source;
   if (understanding.fallbackReason) noteFallback("Reading the request", understanding);
   const understood = [
-    intent.query && `item "${intent.query}"`,
-    intent.category && `category ${intent.category}`,
+    intent.tokens.length && `keywords "${intent.tokens.join(", ")}"`,
     `quantity ${intent.qty}`,
     intent.budgetPaise ? `budget ${inr(intent.budgetPaise)} all-in` : "no budget stated",
   ].filter(Boolean).join(", ");
@@ -78,13 +77,14 @@ async function runAgent({ goal, allowOffers = true }) {
     `${understood}. ${understanding.source === "llm" ? `Read by ${llm.model} in ${(understanding.ms / 1000).toFixed(1)}s, then checked by code.` : "Read by the built-in rules."}`,
     { parsed: intent, source: understanding.source });
 
-  if (!intent.category && !intent.query) {
-    step("no_match", "deny", "Could not map the goal to this catalog", "Try naming a product or a category such as a snack or a gift. Stopping rather than guessing.");
+  if (intent.tokens.length === 0 && intent.budgetPaise == null) {
+    step("no_match", "deny", "Could not map the goal to this catalog", "Try naming a product, material, or category. Stopping rather than guessing.");
     return finish("no_match", { message: "I could not tell what you want to buy from this merchant." });
   }
 
-  // ---- Search ----
-  const candidates = searchCatalog({ query: intent.query, category: intent.category });
+  // ---- Search: matches ANY of the understood keywords against the live catalog's
+  // titles, tags, and categories, so this works against an uploaded catalog too. ----
+  const candidates = searchCatalogByTokens(intent.tokens);
   if (candidates.length === 0) {
     step("no_match", "deny", "No matching products in stock", "The catalog search returned nothing for this request.");
     return finish("no_match", { message: "Nothing in stock matches that request." });
@@ -104,9 +104,13 @@ async function runAgent({ goal, allowOffers = true }) {
     return finish("no_fit", { message: "No matching product fits that budget once tax and delivery are included." });
   }
 
-  const protein = (x) => (intent.wantsProtein && x.sku.tags.includes("high-protein") ? 1 : 0);
+  // Prefer items whose own tags echo the buyer's keywords (e.g. "protein" matching a
+  // "high-protein" tag) before falling back to price — generic, so it isn't tied to any
+  // one catalog's vocabulary.
+  const tagWords = (x) => x.sku.tags.flatMap((tag) => tag.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  const tagBonus = (x) => intent.tokens.filter((t) => tagWords(x).some((w) => wordMatches(t, w))).length;
   fitting.sort((a, b) =>
-    protein(b) - protein(a) || (intent.budgetPaise ? b.sku.price_paise - a.sku.price_paise : a.sku.price_paise - b.sku.price_paise));
+    tagBonus(b) - tagBonus(a) || (intent.budgetPaise ? b.sku.price_paise - a.sku.price_paise : a.sku.price_paise - b.sku.price_paise));
   const rule = intent.budgetPaise
     ? "the best-priced item that fits the budget after tax and delivery"
     : "the lowest-priced match, since no budget was given";
@@ -122,7 +126,7 @@ async function runAgent({ goal, allowOffers = true }) {
     choice.source === "llm"
       ? `${fitting.length} of ${candidates.length} fit the budget. ${llm.model} picked this one: ${choice.reason}`
       : choice.source === "only_option"
-        ? `Only one option fits the budget, so there was nothing to compare.`
+        ? `Only one matching product is available, so there was nothing to compare.`
         : `${fitting.length} of ${candidates.length} fit; picked ${rule}.`;
   step("rank", "ok", `Chose ${chosen.sku.title}`, why, { sku: chosen.sku.id, source: choice.source });
 

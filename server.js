@@ -20,7 +20,7 @@ app.use(cors());
 // mounted before the global json() body parser touches the stream.
 app.use("/v1/webhooks", webhookRoutes);
 
-app.use(express.json());
+app.use(express.json({ limit: "2mb" })); // custom catalog uploads can be sizable
 
 app.get("/.well-known/agent-commerce.json", (req, res) => {
   res.redirect(302, "/v1/agent/well-known");

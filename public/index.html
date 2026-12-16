@@ -9,61 +9,156 @@
 <body>
 <div class="app">
 
-  <header class="header">
-    <div class="wordmark"><span class="tick">◆</span> AegisCart</div>
-    <div class="header-meta">
-      <span id="merchantName">Kadai &amp; Co.</span>
-      <span id="agentBadge" class="mode-badge" style="display:none"></span>
-      <span id="modeBadge" class="mode-badge">checking mode…</span>
-      <button id="killSwitchBtn" class="btn secondary" style="padding:6px 12px;font-size:11px;border-color:#7e9d95;color:#d7ebe3">⏻ Pause checkouts</button>
+  <header class="topbar">
+    <div class="wordmark"><span class="dot"></span> AegisCart</div>
+    <span id="catalogPill" class="pill">catalog …</span>
+    <nav class="topnav">
+      <button data-tab="agent" class="active">Agent</button>
+      <button data-tab="policy">Policy</button>
+      <button data-tab="catalog">Catalog</button>
+      <button data-tab="ledger">Ledger</button>
+    </nav>
+    <div class="topbar-right">
+      <span id="modeBadge" class="pill">checking mode…</span>
+      <span id="agentBadge" class="pill" style="display:none"></span>
+      <button id="killSwitchBtn" class="btn btn-outline btn-sm">⏻ Pause checkouts</button>
     </div>
   </header>
 
-  <div class="layout">
+  <div class="shell">
+    <nav class="rail" aria-label="Sections">
+      <button data-tab="agent" class="active" aria-label="Agent" title="Agent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      </button>
+      <button data-tab="policy" aria-label="Policy" title="Policy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+      </button>
+      <button data-tab="catalog" aria-label="Catalog" title="Catalog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg>
+      </button>
+      <button data-tab="ledger" aria-label="Ledger" title="Ledger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+    </nav>
 
-    <!-- PAPER SIDE: give the agent a goal, watch it work, approve the result -->
-    <main class="paper-side">
-      <p class="section-eyebrow">Goal → Plan → Quote → Policy → Approve → Pay</p>
-      <h1 class="section-title">Tell the agent what to buy</h1>
+    <main class="main">
 
-      <div class="ask-row">
-        <input id="goalInput" class="ask-input" type="text" maxlength="300" placeholder="e.g. a high-protein snack under ₹500" />
-        <button id="runBtn" class="btn seal">Run agent</button>
-      </div>
+      <!-- ===================== AGENT ===================== -->
+      <section class="panel active" id="panel-agent">
+        <div class="header-row">
+          <div>
+            <p class="eyebrow">AUTONOMOUS AGENT <span class="sep">·</span> SEARCH → QUOTE → POLICY → APPROVE → PAY</p>
+            <h1 class="page-title">Plan a purchase in one sentence</h1>
+            <p class="page-sub">A buyer agent searches the merchant catalog, picks a product, adds merchant-approved offers that fit the budget, and stops at a policy-cleared cart. It has no payment access — only your "Approve &amp; Pay" click can create a Razorpay order.</p>
+          </div>
+        </div>
 
-      <div class="chips" id="chips">
-        <button class="chip" data-goal="a high-protein snack under ₹500">High-protein snack under ₹500</button>
-        <button class="chip" data-goal="a birthday gift under ₹2000">Birthday gift under ₹2000</button>
-        <button class="chip" data-goal="buy 20 roasted almonds">Buy 20 roasted almonds</button>
-        <button class="chip" data-goal="buy 5 festive hampers">Buy 5 festive hampers</button>
-        <button class="chip" data-goal="a gift under ₹100">Gift under ₹100</button>
-      </div>
+        <div class="stat-grid" id="agentStats"></div>
 
-      <label class="offers-toggle">
-        <input type="checkbox" id="allowOffers" checked />
-        Let the agent add merchant-approved offers (cross-sells) when they fit the budget
-      </label>
-      <p class="hint">The agent plans and prepares the whole purchase by itself. It has no payment access: you approve the final cart.</p>
+        <div class="composer">
+          <input id="goalInput" type="text" maxlength="300" placeholder="e.g. a high-protein snack under ₹500" />
+          <button id="runBtn" class="btn btn-primary">Run agent</button>
+        </div>
+        <div class="chip-row" id="chips">
+          <button class="chip" data-goal="a high-protein snack under ₹500">High-protein snack under ₹500</button>
+          <button class="chip" data-goal="a birthday gift under ₹2000">Birthday gift under ₹2000</button>
+          <button class="chip" data-goal="buy 20 roasted almonds">Buy 20 roasted almonds</button>
+          <button class="chip" data-goal="buy 5 festive hampers">Buy 5 festive hampers</button>
+          <button class="chip" data-goal="a gift under ₹100">Gift under ₹100</button>
+        </div>
+        <label class="offers-toggle">
+          <input type="checkbox" id="allowOffers" checked />
+          Let the agent add merchant-approved offers (cross-sells) when they fit the budget
+        </label>
 
-      <div id="traceArea"></div>
-      <div id="mandateArea"></div>
+        <div id="traceArea"></div>
+        <div id="mandateArea"></div>
 
-      <details class="catalog-details">
-        <summary>What the agent can see: the merchant catalog</summary>
-        <div id="catalogGrid" class="catalog-grid"></div>
-      </details>
+        <details class="catalog-details">
+          <summary>What the agent can see: the merchant catalog</summary>
+          <div id="catalogGrid" class="catalog-grid"></div>
+        </details>
+      </section>
+
+      <!-- ===================== POLICY ===================== -->
+      <section class="panel" id="panel-policy">
+        <p class="eyebrow">POLICY ENGINE <span class="sep">·</span> THE ONLY CODE PATH THAT CAN APPROVE A PURCHASE</p>
+        <h1 class="page-title">Deterministic checkout limits</h1>
+        <p class="page-sub">Every limit below is enforced server-side on every checkout, re-checked immediately before a Razorpay order is created. The agent and any external AI buyer go through the same gate.</p>
+        <div class="stat-grid" id="policyStats"></div>
+        <div id="policyCards"></div>
+        <div id="policyKill"></div>
+      </section>
+
+      <!-- ===================== CATALOG ===================== -->
+      <section class="panel" id="panel-catalog">
+        <p class="eyebrow">MERCHANT CATALOG <span class="sep">·</span> WHAT THE AGENT IS ALLOWED TO SELL</p>
+        <h1 class="page-title">Bring your own catalog</h1>
+        <p class="page-sub">Upload a JSON or CSV file, or paste JSON, and the agent will search and quote from it instead of the demo catalog. Prices, tax and stock always come from here, never from the agent. The demo catalog stays one click away.</p>
+        <div class="stat-grid" id="catalogStats"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Add or replace the catalog</div>
+              <div class="card-sub">Nothing is saved until you press Save, and a catalog with any problem is rejected as a whole.</div>
+            </div>
+          </div>
+          <div class="field-row">
+            <label class="btn btn-outline btn-sm file-btn">Upload .json or .csv<input type="file" id="catalogFile" accept=".json,.csv,application/json,text/csv" hidden /></label>
+            <input id="csvStoreName" class="text-input" type="text" maxlength="80" placeholder="Store name (used for CSV files)" />
+          </div>
+          <textarea id="catalogJson" class="json-editor" spellcheck="false" placeholder='Paste catalog JSON here, or upload a file above.'></textarea>
+          <div id="catalogMessage"></div>
+          <div class="pay-actions">
+            <button class="btn btn-primary btn-sm" id="saveCatalogBtn">Save catalog</button>
+            <button class="btn btn-outline btn-sm" id="loadCurrentBtn">Load current catalog into editor</button>
+            <button class="btn btn-outline btn-sm" id="downloadCatalogBtn">Download current as JSON</button>
+            <button class="btn btn-ghost btn-sm" id="resetCatalogBtn">Use the demo catalog</button>
+          </div>
+          <details class="format-help">
+            <summary>File format</summary>
+            <p><b>JSON</b> needs a <code>merchant</code> (<code>id</code>, <code>name</code>) and a list of <code>skus</code>. Each SKU needs <code>id</code>, <code>title</code>, <code>category</code>, <code>price_paise</code> (₹10 = 1000) and <code>stock</code>; <code>tags</code> are optional. Optional extras: <code>promotions</code>, <code>tax.gst_percent</code>, <code>delivery_fee_paise</code>, <code>free_delivery_threshold_paise</code>. Click "Load current catalog into editor" for a complete example.</p>
+            <p><b>CSV</b> needs a header row with <code>title</code>, <code>price</code> (in ₹) and <code>stock</code>. Optional columns: <code>id</code>, <code>category</code>, <code>tags</code> (separate several with <code>|</code>). It is converted to JSON in the editor so you can check it before saving. Add tax, delivery and offers by editing the JSON.</p>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">Products in the current catalog</div></div>
+          <div id="catalogTable"></div>
+        </div>
+      </section>
+
+      <!-- ===================== LEDGER ===================== -->
+      <section class="panel" id="panel-ledger">
+        <div class="header-row">
+          <div>
+            <p class="eyebrow">AUDIT LEDGER <span class="sep">·</span> APPEND-ONLY, HASH-CHAINED</p>
+            <h1 class="page-title">Every decision, explained</h1>
+            <p class="page-sub">Each event's hash is derived from its own contents plus the previous event's hash. A later event links to an earlier one — reordering or deleting an event breaks that link.</p>
+          </div>
+          <div class="header-actions">
+            <span id="chainBadge" class="pill">verifying…</span>
+            <button id="refreshLedgerBtn" class="btn btn-outline btn-sm">↻ Refresh</button>
+          </div>
+        </div>
+        <input id="ledgerFilter" class="ledger-filter" type="text" placeholder="Filter by event type, actor, or reason…" />
+        <div id="ledgerList"></div>
+      </section>
+
     </main>
 
-    <!-- TERMINAL SIDE: live, hash-chained audit ledger -->
-    <aside class="terminal-side">
-      <p class="section-eyebrow">Every money action, explained</p>
-      <h1 class="section-title">Audit ledger</h1>
-      <div id="chainBadge" class="chain-badge"><span class="dot"></span> verifying chain…</div>
-      <div id="ledgerTape" class="ledger-tape">
-        <p class="empty-state">No events yet. Run the agent on the left to begin.</p>
+    <aside class="sidebar">
+      <div class="sb-section">
+        <p class="sb-title">System status</p>
+        <div id="sbStatus"></div>
+      </div>
+      <div class="sb-section">
+        <p class="sb-title">Recent activity</p>
+        <div id="sbActivity"></div>
+        <button class="btn btn-ghost btn-sm" id="sbLedgerBtn" style="margin-top:10px;width:100%;justify-content:center">View full ledger →</button>
       </div>
     </aside>
-
   </div>
 </div>
 
